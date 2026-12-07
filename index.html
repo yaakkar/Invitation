@@ -885,12 +885,6 @@
     // ---------- RSVP ----------
     const form = byId("rsvpForm");
 
-    form.querySelectorAll('[name="attending"]').forEach(radio => {
-      radio.addEventListener("change", () => {
-        byId("guestsBlock").style.display = form.attending.value === "Այո" ? "grid" : "none";
-      });
-    });
-
     form.addEventListener("submit", async event => {
       event.preventDefault();
 
@@ -899,25 +893,35 @@
       button.textContent = "Ուղարկվում է…";
       byId("error").style.display = "none";
 
-      const coming = form.attending.value === "Այո";
+      const selectedAttendance = form.querySelector('input[name="attending"]:checked');
+      const attending = selectedAttendance ? selectedAttendance.value : "";
+      const coming = attending === "Այո";
+
       const answer = {
-        name: form.name.value.trim(),
-        attending: form.attending.value,
-        guests: coming ? form.guests.value : "0",
-        comment: form.comment.value.trim()
+        name: form.elements.namedItem("name").value.trim(),
+        attending: attending,
+        guests: coming ? "1" : "0",
+        comment: form.elements.namedItem("comment").value.trim()
       };
 
+      if (!answer.name || !answer.attending) {
+        byId("error").style.display = "block";
+        button.disabled = false;
+        button.textContent = "Ուղարկել պատասխանը";
+        return;
+      }
+
       try {
-        if (CONFIG.sheetUrl) {
-          await fetch(CONFIG.sheetUrl, {
-            method: "POST",
-            mode: "no-cors",
-            headers: { "Content-Type": "text/plain;charset=utf-8" },
-            body: JSON.stringify(answer)
-          });
-        } else {
-          console.log("Test mode, nothing was sent:", answer);
+        if (!CONFIG.sheetUrl) {
+          throw new Error("Google Sheets URL is missing.");
         }
+
+        await fetch(CONFIG.sheetUrl, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(answer)
+        });
 
         form.style.display = "none";
         byId("thanks").style.display = "block";
@@ -927,6 +931,7 @@
 
         if (coming) burst(window.innerWidth / 2, window.scrollY + window.innerHeight / 2, 100);
       } catch (err) {
+        console.error("RSVP submission failed:", err);
         byId("error").style.display = "block";
         button.disabled = false;
         button.textContent = "Ուղարկել պատասխանը";
